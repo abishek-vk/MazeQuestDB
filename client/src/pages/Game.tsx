@@ -1,19 +1,19 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Trophy, Clock, Footprints, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Play, RotateCcw, Loader2 } from 'lucide-react';
-import { generateMaze, type Maze, type Position, type Difficulty } from '@/lib/mazeGenerator';
+import { Trophy, Clock, Footprints, Play, RotateCcw, Loader2 } from 'lucide-react';
+import { generateMaze, type Maze, type Difficulty } from '@/lib/mazeGenerator';
 import { type Score, insertScoreSchema } from '@shared/schema';
 import { apiRequest, queryClient } from '@/lib/queryClient';
+import { MazeGame } from '@/components/MazeGame';
 
 type GameState = 'setup' | 'playing' | 'paused' | 'won';
 
@@ -96,34 +96,45 @@ export default function Game() {
     };
   }, [gameState]);
 
-  useEffect(() => {
-    if (!maze) return;
-    
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (gameState !== 'playing') return;
+    useEffect(() => {
+      if (!maze) return;
       
-      const { row, col } = playerPos;
-      const cell = maze.grid[row][col];
-      let newPos: Position | null = null;
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (gameState !== 'playing') return;
 
-      switch (e.key) {
-        case 'ArrowUp':
-          if (!cell.walls.top) newPos = { row: row - 1, col };
-          break;
-        case 'ArrowDown':
-          if (!cell.walls.bottom) newPos = { row: row + 1, col };
-          break;
-        case 'ArrowLeft':
-          if (!cell.walls.left) newPos = { row, col: col - 1 };
-          break;
-        case 'ArrowRight':
-          if (!cell.walls.right) newPos = { row, col: col + 1 };
-          break;
-        default:
-          return;
-      }
+        // Prevent default browser behavior for arrow keys
+        if (e.key.startsWith('Arrow')) {
+          e.preventDefault();
+        }
+        
+        const { row, col } = playerPos;
+        const cell = maze.grid[row][col];
+        let newPos: Position | null = null;
 
-      if (newPos) {
+        switch (e.key) {
+          case 'ArrowUp':
+          case 'w':
+          case 'W':
+            if (!cell.walls.top) newPos = { row: row - 1, col };
+            break;
+          case 'ArrowDown':
+          case 's':
+          case 'S':
+            if (!cell.walls.bottom) newPos = { row: row + 1, col };
+            break;
+          case 'ArrowLeft':
+          case 'a':
+          case 'A':
+            if (!cell.walls.left) newPos = { row, col: col - 1 };
+            break;
+          case 'ArrowRight':
+          case 'd':
+          case 'D':
+            if (!cell.walls.right) newPos = { row, col: col + 1 };
+            break;
+          default:
+            return;
+        }      if (newPos) {
         e.preventDefault();
         setPlayerPos(newPos);
         setMoves(prev => prev + 1);
@@ -351,8 +362,57 @@ export default function Game() {
                     ref={canvasRef}
                     width={600}
                     height={600}
-                    className="w-full h-full"
+                    className="w-full h-full focus:outline-none"
                     data-testid="maze-canvas"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (gameState !== 'playing' || !maze) return;
+                      
+                      // Prevent default browser behavior for arrow keys
+                      if (e.key.startsWith('Arrow')) {
+                        e.preventDefault();
+                      }
+                      
+                      const { row, col } = playerPos;
+                      const cell = maze.grid[row][col];
+                      let newPos: Position | null = null;
+
+                      switch (e.key) {
+                        case 'ArrowUp':
+                        case 'w':
+                        case 'W':
+                          if (!cell.walls.top) newPos = { row: row - 1, col };
+                          break;
+                        case 'ArrowDown':
+                        case 's':
+                        case 'S':
+                          if (!cell.walls.bottom) newPos = { row: row + 1, col };
+                          break;
+                        case 'ArrowLeft':
+                        case 'a':
+                        case 'A':
+                          if (!cell.walls.left) newPos = { row, col: col - 1 };
+                          break;
+                        case 'ArrowRight':
+                        case 'd':
+                        case 'D':
+                          if (!cell.walls.right) newPos = { row, col: col + 1 };
+                          break;
+                      }
+
+                      if (newPos) {
+                        setPlayerPos(newPos);
+                        setMoves(prev => prev + 1);
+                        setVisitedCells(prev => new Set(prev).add(`${newPos!.row},${newPos!.col}`));
+                        
+                        if (newPos.row === maze.end.row && newPos.col === maze.end.col) {
+                          setGameState('won');
+                          setShowWinModal(true);
+                        }
+                      }
+                    }}
+                    onMouseDown={() => canvasRef.current?.focus()}
+                    onClick={() => canvasRef.current?.focus()}
                   />
                   {gameState === 'setup' && (
                     <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm" data-testid="overlay-start">

@@ -18,7 +18,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function setupEventListeners() {
     // Keyboard controls
+    // Listen on both document and window to improve reliability across browsers
     document.addEventListener('keydown', handleKeyPress);
+    window.addEventListener('keydown', handleKeyPress);
     
     // Score form submission
     document.getElementById('score-form').addEventListener('submit', handleScoreSubmit);
@@ -82,6 +84,22 @@ async function startNewGame() {
         // Draw maze
         drawMaze();
         
+        // Make canvas focusable and focus it so arrow keys reliably go to the game
+        const canvas = document.getElementById('maze-canvas');
+        if (canvas) {
+            canvas.setAttribute('tabindex', '0');
+            canvas.focus({preventScroll: true});
+            // Pointer/mouse controls: allow clicking/tapping the canvas to move
+            // Add handlers once per game start
+            if (!canvas.__handlersAdded) {
+                canvas.addEventListener('pointerdown', onCanvasPointerDown);
+                canvas.addEventListener('pointermove', onCanvasPointerMove);
+                // Ensure the canvas receives keyboard events when focused
+                canvas.addEventListener('keydown', handleKeyPress);
+                canvas.__handlersAdded = true;
+            }
+        }
+        
     } catch (error) {
         console.error('Error loading maze:', error);
         alert('Failed to load maze. Please try again.');
@@ -98,41 +116,90 @@ function updateTimer() {
 
 function handleKeyPress(e) {
     if (!gameState.isPlaying || !gameState.maze) return;
-    
+
+    // Normalize key so WASD and Arrow keys work consistently (lowercase)
+    // Use e.key when available, otherwise fall back to e.code mapping.
+    let key = '';
+    if (e.key) key = e.key.toLowerCase();
+    else if (e.code) {
+        // e.code examples: 'ArrowUp', 'KeyW'
+        if (e.code.startsWith('Arrow')) {
+            key = 'arrow' + e.code.slice(5).toLowerCase();
+        } else if (e.code.startsWith('Key')) {
+            key = e.code.slice(3).toLowerCase();
+        }
+    }
+
+    // If the pressed key is a movement key, prevent default browser behavior early
+    const movementKeys = new Set(['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d']);
+    if (movementKeys.has(key)) {
+        e.preventDefault();
+    }
+
     const { row, col } = gameState.playerPos;
     const cell = gameState.maze.grid[row][col];
     let newPos = null;
-    
-    switch(e.key) {
-        case 'ArrowUp':
+
+    switch(key) {
+        case 'arrowup':
+        case 'w':
             if (!cell.walls.top) newPos = { row: row - 1, col };
             break;
-        case 'ArrowDown':
+        case 'arrowdown':
+        case 's':
             if (!cell.walls.bottom) newPos = { row: row + 1, col };
             break;
-        case 'ArrowLeft':
+        case 'arrowleft':
+        case 'a':
             if (!cell.walls.left) newPos = { row, col: col - 1 };
             break;
-        case 'ArrowRight':
+        case 'arrowright':
+        case 'd':
             if (!cell.walls.right) newPos = { row, col: col + 1 };
             break;
         default:
             return;
     }
-    
+
     if (newPos) {
-        e.preventDefault();
         gameState.playerPos = newPos;
         gameState.moves++;
         gameState.visitedCells.add(`${newPos.row},${newPos.col}`);
         document.getElementById('moves').textContent = gameState.moves;
-        
+
         drawMaze();
-        
+
         // Check if won
         if (newPos.row === gameState.maze.end.row && newPos.col === gameState.maze.end.col) {
             winGame();
         }
+    }
+}
+
+// Helper: show a small in-UI hint to click/focus the canvas for keyboard control
+function showFocusHint() {
+    let hint = document.getElementById('canvas-focus-hint');
+    if (!hint) {
+        hint = document.createElement('div');
+        hint.id = 'canvas-focus-hint';
+        hint.style.position = 'absolute';
+        hint.style.bottom = '12px';
+        hint.style.left = '50%';
+        hint.style.transform = 'translateX(-50%)';
+        hint.style.padding = '8px 12px';
+        hint.style.background = 'rgba(17,24,39,0.8)';
+        hint.style.color = 'white';
+        hint.style.borderRadius = '8px';
+        hint.style.zIndex = '60';
+        hint.style.fontSize = '13px';
+        hint.textContent = 'Click the maze or press Enter to focus for keyboard controls';
+        document.body.appendChild(hint);
+
+        setTimeout(() => {
+            hint.style.transition = 'opacity 0.4s';
+            hint.style.opacity = '0';
+            setTimeout(() => hint.remove(), 3000);
+        }, 2000);
     }
 }
 
@@ -245,6 +312,95 @@ function winGame() {
     setTimeout(() => {
         document.getElementById('player-name').focus();
     }, 100);
+}
+
+// Convert a pointer event to maze cell coordinates {row, col}
+function getCellFromEvent(evt) {
+    const canvas = document.getElementById('maze-canvas');
+    const rect = canvas.getBoundingClientRect();
+    const x = evt.clientX - rect.left;
+    const y = evt.clientY - rect.top;
+
+    // Compute sizes matching drawMaze
+    const container = canvas.parentElement;
+    const cellSize = Math.min(
+        (canvas.width - 40) / gameState.maze.cols,
+        (canvas.height - 40) / gameState.maze.rows
+    );
+    const offsetX = (canvas.width - cellSize * gameState.maze.cols) / 2;
+    const offsetY = (canvas.height - cellSize * gameState.maze.rows) / 2;
+
+    const col = Math.floor((x - offsetX) / cellSize);
+    const row = Math.floor((y - offsetY) / cellSize);
+
+    if (row < 0 || col < 0 || row >= gameState.maze.rows || col >= gameState.maze.cols) return null;
+    return { row, col };
+}
+
+function cellsAreAdjacent(a, b) {
+    const dr = Math.abs(a.row - b.row);
+    const dc = Math.abs(a.col - b.col);
+    return (dr + dc) === 1;
+}
+
+function pathOpenBetween(a, b) {
+    // a and b are adjacent; check walls
+    const cellA = gameState.maze.grid[a.row][a.col];
+    if (b.row === a.row - 1 && b.col === a.col) {
+        return !cellA.walls.top;
+    }
+    if (b.row === a.row + 1 && b.col === a.col) {
+        return !cellA.walls.bottom;
+    }
+    if (b.col === a.col - 1 && b.row === a.row) {
+        return !cellA.walls.left;
+    }
+    if (b.col === a.col + 1 && b.row === a.row) {
+        return !cellA.walls.right;
+    }
+    return false;
+}
+
+function movePlayerTo(cell) {
+    if (!cell) return;
+    if (!cellsAreAdjacent(gameState.playerPos, cell)) return;
+    if (!pathOpenBetween(gameState.playerPos, cell)) return;
+
+    gameState.playerPos = { row: cell.row, col: cell.col };
+    gameState.moves++;
+    gameState.visitedCells.add(`${cell.row},${cell.col}`);
+    document.getElementById('moves').textContent = gameState.moves;
+    drawMaze();
+
+    if (cell.row === gameState.maze.end.row && cell.col === gameState.maze.end.col) {
+        winGame();
+    }
+}
+
+function onCanvasPointerDown(evt) {
+    // ensure the canvas has focus
+    const canvas = document.getElementById('maze-canvas');
+    if (canvas) canvas.focus({preventScroll: true});
+
+    const cell = getCellFromEvent(evt);
+    if (!cell) return;
+    // Single-step move only if adjacent and path open
+    movePlayerTo(cell);
+}
+
+function onCanvasPointerMove(evt) {
+    const canvas = document.getElementById('maze-canvas');
+    if (!canvas || !gameState.maze) return;
+    const cell = getCellFromEvent(evt);
+    if (!cell) {
+        canvas.style.cursor = '';
+        return;
+    }
+    if (cellsAreAdjacent(gameState.playerPos, cell) && pathOpenBetween(gameState.playerPos, cell)) {
+        canvas.style.cursor = 'pointer';
+    } else {
+        canvas.style.cursor = '';
+    }
 }
 
 async function handleScoreSubmit(e) {
