@@ -1,8 +1,22 @@
+<div align="center">
+
 # MazeQuest
 
-A modern, full-stack maze game with procedurally generated mazes. Navigate through challenging mazes using keyboard controls or mouse/touch input. Built with React, TypeScript, Node.js, and Flask.
+### A Modern Full-Stack Maze Game with Procedural Generation
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+Navigate through challenging, procedurally generated mazes with an intuitive interface and responsive controls. Built with modern web technologies for a seamless gaming experience.
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![React](https://img.shields.io/badge/React-18.3-61dafb?logo=react)](https://reactjs.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6?logo=typescript)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-16+-339933?logo=node.js)](https://nodejs.org/)
+[![Python](https://img.shields.io/badge/Python-3.11+-3776ab?logo=python)](https://www.python.org/)
+
+[Features](#-features) • [Tech Stack](#️-tech-stack) • [Quick Start](#-quick-start) • [Documentation](#-project-structure) • [Contributing](#-contributing)
+
+</div>
+
+---
 
 ## 🎮 Features
 
